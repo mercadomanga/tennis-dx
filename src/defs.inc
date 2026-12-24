@@ -28,6 +28,7 @@ DEF wWinPending     EQU $C0C0   ; non-zero: the next VBlank copies wWinBuf to th
 DEF wWinBuf         EQU $C0C1   ; [25] the window's 5 x 5 tiles, as the game wants them (score box, FAULT / OUT card)
 DEF wLevel          EQU $C0DF   ; level 1-4: chosen in the menu (a win preselects the next one)
 DEF hBusy           EQU $FF8C   ; non-zero while the VBlank handler runs (it is not re-entrant)
+DEF hMarioBlk       EQU $FFBD   ; [5] Mario's head and upper body for the rally's VBlank to write: low byte of $99xx, then 2 x 2 tiles
 
 ; ---------------------------------------------------------------------------
 ; Our WRAM. The game only uses $C000-$C0FF and $DD00-$DFFF (and clears all
@@ -35,7 +36,7 @@ DEF hBusy           EQU $FF8C   ; non-zero while the VBlank handler runs (it is 
 
 DEF wObjPal0        EQU $D000   ; [256] sprite tile -> CGB attr bits 0-3 (OBP0 sprites)
 DEF wObjPal1        EQU $D100   ; [256] same for OBP1 sprites
-DEF wOvlRAM         EQU $D560   ; VBlank overlay routine (copied from ROM), right after wOvlBuf
+DEF wOvlRAM         EQU $D500   ; VBlank overlay routine (copied from ROM)
 DEF wCardMask       EQU $D2FA   ; FAULT / OUT card: rows of the portrait drawn as sprites (bits 0-2), 0 = none
 DEF wCardWX         EQU $D2FB   ; window x they were drawn for
 ; VRAM_AUDIT builds only (make audit): counters of writes the PPU could drop
@@ -52,6 +53,7 @@ DEF wBlank          EQU $D2F7   ; screen kept white: VBlanks left (bits 0-6), bi
 DEF BLANK_VBLANKS   EQU 4       ; the game shows the last screen's leftovers until then
 DEF WHITE_555       EQU $7FFF   ; CGB white (what the LCD shows while off)
 DEF wPalBuf         EQU $D200   ; [128] the screen's CGB palettes (BG, OBJ) / [3] BGP, OBP0, OBP1
+DEF wMarioRow12     EQU $D2EE   ; [2] court overlay: Mario's tiles in row 12 this frame
 DEF wOvlLim         EQU $D2F8   ; court overlay: sprites right of this x are hidden by the window
 DEF wCardTodo       EQU $D2F9   ; TODO_xx bits: work for the next OvlVBlank
 DEF TODO_PALCARD    EQU 0       ; load the card's colours into OBJ palette 5
@@ -65,7 +67,7 @@ DEF wOvlCount       EQU $D2FE   ; row counter used by that routine
 DEF wOvlMode        EQU $D2FF   ; OVL_* below
 DEF wOvlSlot        EQU $D300   ; [256] Mario BG tile -> overlay sprite tile (0 = none)
 DEF wOvlAttr        EQU $D400   ; [256] Mario BG tile -> overlay OAM attribute
-DEF wOvlBuf         EQU $D500   ; [<=96] OVL_STATIC: ready-made OAM entries
+DEF wOvlBuf         EQU $D280   ; [<=96] OVL_STATIC: ready-made OAM entries (after wPalBuf)
 DEF OVL_STATIC_MAX  EQU 24      ; entries
 
 DEF OVL_OFF         EQU 0

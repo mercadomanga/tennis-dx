@@ -131,6 +131,27 @@ MACRO MarioSprite       ; \1 = map cell of the tile under this sprite
 ENDM
 
 MACRO MarioBody         ; \1 = map column of his left tiles (22 or 3)
+    ; His upper body row (12) changes when he turns his head, and the game
+    ; writes the new tiles later in this same VBlank handler (from hMarioBlk,
+    ; during the rally): take them from there, or the sprites would show
+    ; the old pose over the new one for a frame (his eye the floor colour).
+    ldh a, [hGameState]
+    dec a
+    jr nz, .vram\@         ; not the rally: the game does not write him
+    ldh a, [hMarioBlk]
+    cp LOW(_SCRN0 + 11 * 32 + \1 - $9900)
+    jr nz, .vram\@
+    ldh a, [hMarioBlk + 3]
+    ld [wMarioRow12], a
+    ldh a, [hMarioBlk + 4]
+    ld [wMarioRow12 + 1], a
+    jr .row12\@
+.vram\@:
+    ld a, [_SCRN0 + 12 * 32 + \1]
+    ld [wMarioRow12], a
+    ld a, [_SCRN0 + 12 * 32 + \1 + 1]
+    ld [wMarioRow12 + 1], a
+.row12\@:
     ldh a, [hShadowSCX]     ; the scroll this frame will be shown with
     ld b, a
     ld a, \1 * 8 + OAM_X_OFS
@@ -143,11 +164,11 @@ MACRO MarioBody         ; \1 = map column of his left tiles (22 or 3)
     ld b, a                 ; OAM y of the upper row
     ld e, LOW(OVL_OAM_TOP)
     WinLim
-    MarioSprite _SCRN0 + 12 * 32 + \1
+    MarioSprite wMarioRow12
     ld a, c
     add 8
     ld c, a
-    MarioSprite _SCRN0 + 12 * 32 + \1 + 1
+    MarioSprite wMarioRow12 + 1
     ld a, c
     sub 8
     ld c, a
