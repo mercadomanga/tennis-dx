@@ -101,12 +101,24 @@ for s in SCREENS:
 
 
 # ------------------------------------------------------------- white eyes
+# Eyes of the CPU in rare poses that the play logging missed (seen by
+# rendering every pose from the metasprite tables): the lower row of the eye
+# falls in the tiles under his head.
+EXTRA_EYES = {'court 12 16': [(0, 7)],                  # forehand, racket back
+              'court 09 16': [(0, 7), (1, 7)],          # backhand, racket high
+              'court 0a 16': [(0, 0), (0, 3)],
+              'court 02 16': [(0, 4), (0, 7)],          # forehand, low
+              # yours, in profile with the racket up in front of you
+              'court 4e 0': [(0, 3)],
+              'court 6d 0': [(0, 4)]}
+
 # The players' eyes are transparent pixels, so the grass showed through.
 # A copy of the sprite tiles in VRAM bank 1 gets those pixels filled, and
 # the tables point the tile at bank 1 (attribute bit 3).
 eyes = load('eyes.json', 'r')
 eyes['board 37 16'] = [(5, 3), (5, 4), (6, 3), (6, 4), (7, 4)]   # CPU walking in profile
 eyes['court 6e 0'] = [(0, 3)]                                     # serve, bouncing the ball
+eyes.update(EXTRA_EYES)
 HEAD_PAL = {'court': 1, 'board': 3}               # sprite palette whose colour 2 is white
 WHITE_C2 = {'court': {0: (1,), 1: (1,)}, 'board': {0: (3,), 1: (1,)}}
 
@@ -182,6 +194,67 @@ for t, runs in WAISTBAND.items():
     court.obj0[t] = (court.obj0.get(t, court.obj_default[0]) & 7) | 8
 for plane in (0, 1):
     court.spr_patches[(0x56, 6)][plane] |= 0x80 >> 4
+
+spr_court = Tiles(load('spr_court.bin'), signed=False)
+
+# CPU waiting for your serve, racket in front of his chin: two of its
+# strings' gaps are drawn in colour 1, grey on the Game Boy but skin here,
+# where they melt into his face: they become see-through like the rest.
+for row, col in ((2, 5), (3, 4)):
+    assert spr_court.px(0x11, row, col) == 1
+    court.spr_patches[(0x11, row)][0] |= 0x80 >> col
+assert court.obj1[0x11] & 8
+
+# CPU with the racket in front of his chest: three gaps between its strings,
+# past the edge of his shirt, are drawn in his shirt's white: see-through.
+for row, col in ((4, 3), (5, 4), (6, 3)):
+    assert spr_court.px(0x1F, row, col) == 2
+    court.spr_patches[(0x1F, row)][1] |= 0x80 >> col
+assert court.obj1[0x1F] & 8
+
+# CPU, backhand with the racket high: a see-through gap between his face
+# and his arm, closed in black.
+for row in (0, 1):
+    court.spr_patches[(0x0A, row)][0] |= 0x80 >> 5
+    court.spr_patches[(0x0A, row)][1] |= 0x80 >> 5
+
+# CPU serving: the top row of his shorts falls in tiles $1D-$1E, which hold
+# the bottom of his white shirt in the same colour 2: no room for blue there
+# (a sprite has three colours). So the hem moves down one row: the shirt
+# fills the old hem line, the black hem takes that top row of the shorts,
+# and the row below it ($2D-$2E, his legs' palette) is all blue shorts.
+HEM = {0x1D: ([(6, 6), (6, 7)], [(7, c) for c in range(4, 8)]),     # (black -> white, white -> black)
+       0x1E: ([(6, 0), (6, 1)], [(7, 0), (7, 1)])}
+for t, (to_white, to_black) in HEM.items():
+    for row, col in to_white:
+        assert spr_court.px(t, row, col) == 3
+        court.spr_patches[(t, row)][0] |= 0x80 >> col
+    for row, col in to_black:
+        assert spr_court.px(t, row, col) == 2
+        court.spr_patches[(t, row)][0] |= 0x80 >> col
+    court.obj1[t] = court.obj1.get(t, court.obj_default[1]) | 8
+for col in (4, 5, 6):
+    assert spr_court.px(0x2D, 0, col) == 3
+    court.spr_patches[(0x2D, 0)][0] |= 0x80 >> col
+# The row below it, black in the original, is blue too between the outline
+# of his thigh and that of his hip: shorts two rows tall, as in his other
+# poses.
+for t, col in ((0x2D, 7), (0x2E, 0), (0x2E, 1)):
+    assert spr_court.px(t, 1, col) == 3
+    court.spr_patches[(t, 1)][0] |= 0x80 >> col
+assert court.obj1[0x2D] & 8 and court.obj1[0x2E] & 8
+
+# Tile $32 is listed with the ball's tiles, but the CPU uses it (OBP1) as
+# his left foot in one pose (forehand, low). There it takes the palette of
+# his legs and is drawn like his left foot in his other poses ($23): black
+# outline where it had two pixels of colour 2, the inside of the shoe blue.
+for row, col in ((2, 7), (5, 7)):
+    assert spr_court.px(0x32, row, col) == 2
+    court.spr_patches[(0x32, row)][0] |= 0x80 >> col
+for col in (6, 7):
+    assert spr_court.px(0x32, 6, col) == 0
+    court.spr_patches[(0x32, 6)][1] |= 0x80 >> col
+court.obj1[0x32] = 7 | 8
 
 # Your headband is red like your shirt. It is colour 1 (skin) in the original;
 # sprite patches are XORed into the bank-1 copy, so they can turn it into
@@ -692,7 +765,10 @@ def emit_dmg_white(f):
     """DMG / SGB: the CPU's transparent eyes and shoes in colour 2 (white in OBP1)."""
     rows = defaultdict(int)
     for name in ('eyes.json', 'shoes.json'):
-        for k, pix in load(name, 'r').items():
+        data = load(name, 'r')
+        if name == 'eyes.json':
+            data.update(EXTRA_EYES)
+        for k, pix in data.items():
             scr, t, obp = k.split()
             t = int(t, 16)
             if scr == 'court' and obp == '16' and t not in YOU_COURT_TILES:
